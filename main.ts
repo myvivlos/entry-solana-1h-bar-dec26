@@ -25,9 +25,10 @@ const CFG = {
   t2TakeProfitBps: 150n,
   stopLossBps: 700n,
   t1MaxHoldBars: 18,
+  t1ArmedMaxHoldBars: 36,
   t2MaxHoldBars: 12,
   softBrakeDdBps: 800n,
-  hardStopDdBps: 1500n,
+  hardStopDdBps: 1200n,
   brakeCooldownBars: 12,
   stopCooldownBars: 6,
   exitCooldownBars: 2,
@@ -298,11 +299,14 @@ class DipRotationEngine {
       }
 
       const isStop = val * BPS <= held.cost * (BPS - CFG.stopLossBps);
+      const t1Armed =
+        meta.tier === 1 && meta.peakValue * BPS >= held.cost * (BPS + CFG.t1TakeProfitArmBps);
       const isTp = meta.tier === 1
-        ? meta.peakValue * BPS >= held.cost * (BPS + CFG.t1TakeProfitArmBps)
-          && val * BPS <= meta.peakValue * (BPS - CFG.t1TrailGivebackBps)
+        ? t1Armed && val * BPS <= meta.peakValue * (BPS - CFG.t1TrailGivebackBps)
         : val * BPS >= held.cost * (BPS + CFG.t2TakeProfitBps);
-      const maxHold = meta.tier === 1 ? CFG.t1MaxHoldBars : CFG.t2MaxHoldBars;
+      const maxHold = meta.tier === 1
+        ? (t1Armed ? CFG.t1ArmedMaxHoldBars : CFG.t1MaxHoldBars)
+        : CFG.t2MaxHoldBars;
 
       if (isStop || isTp || holdAge >= maxHold) {
         this.#queueSell(state, orders, sym, held.qty, isStop);
@@ -314,12 +318,6 @@ class DipRotationEngine {
 
   #selectEntryTier(features: FeaturesSnapshot): 0 | 1 | 2 {
     if (features.basketDdBps <= -CFG.t1BasketDdBps) return 1;
-    if (
-      features.basketMadBps < CFG.lowVolMadBps &&
-      features.basketDdBps <= -CFG.t2BasketDdBps
-    ) {
-      return 2;
-    }
     return 0;
   }
 
